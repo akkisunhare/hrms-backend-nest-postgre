@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleScope {
+  PLATFORM
+  ORGANIZATION
+}
+
+model User {
+  id             String         @id @default(uuid()) @db.Uuid
+  name           String
+  email          String         @unique
+  password       String
+  isActive       Boolean        @default(true)
+  emailVerified  Boolean        @default(false)
+  platformRoleId String?        @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @db.Timestamptz
+  deletedAt      DateTime?      @db.Timestamptz
+
+  platformRole   Role?          @relation("UserPlatformRole", fields: [platformRoleId], references: [id], onDelete: Restrict)
+  memberships    Membership[]
+  refreshTokens  RefreshToken[]
+
+  @@index([isActive])
+  @@index([platformRoleId])
+}
+
+model Organization {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String
+  slug          String         @unique
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @db.Timestamptz
+  updatedAt     DateTime       @updatedAt @db.Timestamptz
+
+  memberships   Membership[]
+  refreshTokens RefreshToken[]
+
+  @@index([isActive])
+}
+
+model Role {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String           @unique
+  code            String           @unique
+  description     String?
+  scope           RoleScope        @default(ORGANIZATION)
+  isSystem        Boolean          @default(false)
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now()) @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @db.Timestamptz
+
+  memberships     Membership[]
+  platformUsers   User[]           @relation("UserPlatformRole")
+  rolePermissions RolePermission[]
+
+  @@index([scope, isActive])
+}
+
+model Membership {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @db.Uuid
+  organizationId String       @db.Uuid
+  roleId         String       @db.Uuid
+  isActive       Boolean      @default(true)
+  joinedAt       DateTime     @default(now()) @db.Timestamptz
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+  updatedAt      DateTime     @updatedAt @db.Timestamptz
+
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, organizationId])
+  @@index([userId])
+  @@index([organizationId])
+  @@index([roleId])
+}
+
+model Permission {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String
+  code            String           @unique
+  description     String?
+  module          String
+  scope           RoleScope        @default(ORGANIZATION)
+  createdAt       DateTime         @default(now()) @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @db.Timestamptz
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@index([scope])
+}
+
+model RolePermission {
+  id           String     @id @default(uuid()) @db.Uuid
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  createdAt    DateTime   @default(now()) @db.Timestamptz
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+model RefreshToken {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @db.Uuid
+  organizationId String?       @db.Uuid
+  tokenHash      String        @unique
+  expiresAt      DateTime      @db.Timestamptz
+  revokedAt      DateTime?     @db.Timestamptz
+  createdAt      DateTime      @default(now()) @db.Timestamptz
+
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([organizationId])
+  @@index([expiresAt])
+}
